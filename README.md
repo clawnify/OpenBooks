@@ -2,6 +2,8 @@
 
 [![Deploy with Clawnify](https://app.clawnify.com/deploy-button.svg)](https://app.clawnify.com/deploy?repo=clawnify/OpenBooks)
 
+Part of the [Clawnify v1 library](https://www.clawnify.com/v1/invoicing?utm_source=github&utm_medium=readme&utm_campaign=OpenBooks): working internal apps you add to your workspace and adapt to your business.
+
 EU-compliance-first, agent-native, open source accounting and tax filing.
 
 A Clawnify template app. React + Hono + D1 on Cloudflare Workers. AGPL-3.0.
