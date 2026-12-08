@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Callout, Card, Skeleton, Toolbar, viewInputClass } from "../ui";
 
 interface ReportLine {
   account_code: string;
@@ -55,87 +56,100 @@ export function ReportsPage() {
   useEffect(() => { loadBs(); }, [asOf]);
 
   return (
-    <div>
-      <h2 className="text-xl font-semibold mb-1">Reports</h2>
-      <p className="text-sm text-gray-500 mb-6">
-        Derived from posted journal entries. Filter by date to drill in.
-      </p>
+    <>
+      <Toolbar title="Reports" subtitle="Derived from posted journal entries" />
 
-      <section className="mb-10">
-        <div className="flex items-baseline gap-3 mb-3 flex-wrap">
-          <h3 className="text-base font-semibold">Profit &amp; Loss</h3>
-          <div className="flex items-center gap-2 text-xs text-gray-500 ml-auto">
-            <label className="flex items-center gap-1">From <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={dateCls} /></label>
-            <label className="flex items-center gap-1">To <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={dateCls} /></label>
+      <div className="mx-auto max-w-5xl space-y-6 p-6">
+        <Card className="overflow-hidden">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-6 py-3">
+            <h2 className="card-title flex-1">Profit &amp; Loss</h2>
+            <label className="flex items-center gap-1.5 text-[0.8125rem] text-muted">
+              From <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={viewInputClass} />
+            </label>
+            <label className="flex items-center gap-1.5 text-[0.8125rem] text-muted">
+              To <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={viewInputClass} />
+            </label>
           </div>
-        </div>
-        {pl && (
-          <div className="border border-gray-100 rounded-lg overflow-hidden">
-            <SectionRows title="Revenue" lines={pl.revenue} total={pl.total_revenue_cents} />
-            <SectionRows title="Expenses" lines={pl.expenses} total={pl.total_expenses_cents} />
-            <div className="px-3 py-2 bg-gray-50 border-t-2 border-gray-200 flex items-baseline">
-              <span className="text-sm font-semibold text-gray-800">Net profit</span>
-              <span className={`ml-auto text-sm font-mono font-semibold ${pl.profit_cents >= 0 ? "text-emerald-700" : "text-red-700"}`}>
-                {formatMoney(pl.profit_cents)}
-              </span>
-            </div>
-          </div>
-        )}
-      </section>
+          {pl ? (
+            <>
+              <SectionRows title="Revenue" lines={pl.revenue} total={pl.total_revenue_cents} />
+              <SectionRows title="Expenses" lines={pl.expenses} total={pl.total_expenses_cents} />
+              <div className="flex items-baseline px-6 py-3">
+                <span className="font-semibold">Net profit</span>
+                <span className={`data ml-auto font-semibold ${pl.profit_cents >= 0 ? "text-success" : "text-danger"}`}>
+                  {formatMoney(pl.profit_cents)}
+                </span>
+              </div>
+            </>
+          ) : <ReportSkeleton />}
+        </Card>
 
-      <section>
-        <div className="flex items-baseline gap-3 mb-3 flex-wrap">
-          <h3 className="text-base font-semibold">Balance Sheet</h3>
-          <div className="flex items-center gap-2 text-xs text-gray-500 ml-auto">
-            <label className="flex items-center gap-1">As of <input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} className={dateCls} /></label>
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h2 className="card-title flex-1">Balance Sheet</h2>
+            <label className="flex items-center gap-1.5 text-[0.8125rem] text-muted">
+              As of <input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} className={viewInputClass} />
+            </label>
           </div>
-        </div>
-        {bs && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="border border-gray-100 rounded-lg overflow-hidden">
-              <div className="px-3 py-2 bg-gray-50 border-b border-gray-100 text-xs font-semibold text-gray-700 uppercase tracking-wide">Assets</div>
-              <Lines lines={bs.assets} />
-              <TotalRow label="Total assets" amount={bs.total_assets_cents} />
-            </div>
-            <div className="border border-gray-100 rounded-lg overflow-hidden">
-              <div className="px-3 py-2 bg-gray-50 border-b border-gray-100 text-xs font-semibold text-gray-700 uppercase tracking-wide">Liabilities &amp; Equity</div>
-              <Lines lines={bs.liabilities} />
-              <Lines lines={bs.equity} />
-              {bs.profit_ytd_cents !== 0 && (
-                <div className="px-3 py-1.5 text-xs flex items-baseline border-t border-gray-50">
-                  <span className="font-mono text-gray-500 w-20">—</span>
-                  <span className="text-gray-700 italic">Profit YTD</span>
-                  <span className="ml-auto font-mono">{formatMoney(bs.profit_ytd_cents)}</span>
-                </div>
-              )}
-              <TotalRow label="Total liab. &amp; equity" amount={bs.total_liabilities_equity_cents} />
-            </div>
-          </div>
-        )}
-        {bs && (
-          <div className={`mt-3 px-3 py-2 rounded-lg text-xs ${bs.difference_cents === 0 ? "bg-emerald-50 text-emerald-700 border border-emerald-100" : "bg-red-50 text-red-700 border border-red-100"}`}>
-            {bs.difference_cents === 0
-              ? `Balanced. Assets = Liabilities + Equity = ${formatMoney(bs.total_assets_cents)}`
-              : `Imbalanced by ${formatMoney(Math.abs(bs.difference_cents))} — investigate before relying on these numbers.`}
-          </div>
-        )}
-      </section>
+          {bs ? (
+            <>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <Card className="overflow-hidden">
+                  <h3 className="section-label border-b border-border px-6 py-2.5">Assets</h3>
+                  <Lines lines={bs.assets} />
+                  <TotalRow label="Total assets" amount={bs.total_assets_cents} />
+                </Card>
+                <Card className="overflow-hidden">
+                  <h3 className="section-label border-b border-border px-6 py-2.5">Liabilities &amp; Equity</h3>
+                  <Lines lines={bs.liabilities} />
+                  <Lines lines={bs.equity} />
+                  {bs.profit_ytd_cents !== 0 && (
+                    <div className="flex h-8 items-center border-b border-rule px-6 text-[0.8125rem]">
+                      <span className="w-20 text-muted">—</span>
+                      <span className="italic">Profit YTD</span>
+                      <span className="data ml-auto">{formatMoney(bs.profit_ytd_cents)}</span>
+                    </div>
+                  )}
+                  <TotalRow label="Total liab. &amp; equity" amount={bs.total_liabilities_equity_cents} />
+                </Card>
+              </div>
+              <Callout tone={bs.difference_cents === 0 ? "success" : "danger"}>
+                {bs.difference_cents === 0
+                  ? `Balanced. Assets = Liabilities + Equity = ${formatMoney(bs.total_assets_cents)}`
+                  : `Imbalanced by ${formatMoney(Math.abs(bs.difference_cents))} — investigate before relying on these numbers.`}
+              </Callout>
+            </>
+          ) : (
+            <Card><ReportSkeleton /></Card>
+          )}
+        </section>
+      </div>
+    </>
+  );
+}
+
+function ReportSkeleton() {
+  return (
+    <div className="space-y-3 px-6 py-4">
+      <Skeleton className="h-3 w-40" />
+      <Skeleton className="h-3 w-72 max-w-full" />
+      <Skeleton className="h-3 w-56 max-w-full" />
     </div>
   );
 }
 
 function SectionRows({ title, lines, total }: { title: string; lines: ReportLine[]; total: number }) {
   return (
-    <div className="border-b border-gray-100 last:border-b-0">
-      <div className="px-3 py-2 bg-gray-50/60 text-xs font-semibold text-gray-700 uppercase tracking-wide">{title}</div>
+    <div className="border-b border-border">
+      <h3 className="section-label px-6 pb-1 pt-3">{title}</h3>
       {lines.length === 0 ? (
-        <div className="px-3 py-3 text-xs text-gray-400 italic">No activity</div>
+        <p className="px-6 py-2 text-[0.8125rem] text-muted">No activity in this period</p>
       ) : (
         <Lines lines={lines} />
       )}
-      <div className="px-3 py-1.5 flex items-baseline border-t border-gray-100 bg-gray-50/30">
-        <span className="text-xs font-medium text-gray-600">Total {title.toLowerCase()}</span>
-        <span className="ml-auto text-xs font-mono font-medium text-gray-800">{formatMoney(total)}</span>
+      <div className="flex h-9 items-center px-6">
+        <span className="text-[0.8125rem] font-medium text-muted">Total {title.toLowerCase()}</span>
+        <span className="data ml-auto text-sm font-medium">{formatMoney(total)}</span>
       </div>
     </div>
   );
@@ -146,10 +160,10 @@ function Lines({ lines }: { lines: ReportLine[] }) {
   return (
     <>
       {lines.map((line) => (
-        <div key={line.account_code} className="px-3 py-1.5 text-xs flex items-baseline border-t border-gray-50 first:border-t-0">
-          <span className="font-mono text-gray-500 w-20">{line.account_code}</span>
-          <span className="text-gray-700">{line.name}</span>
-          <span className="ml-auto font-mono">{formatMoney(line.amount_cents)}</span>
+        <div key={line.account_code} className="flex h-8 items-center border-b border-rule px-6 text-[0.8125rem]">
+          <span className="data w-20 shrink-0 text-muted">{line.account_code}</span>
+          <span className="min-w-0 truncate">{line.name}</span>
+          <span className="data ml-auto pl-3">{formatMoney(line.amount_cents)}</span>
         </div>
       ))}
     </>
@@ -158,9 +172,9 @@ function Lines({ lines }: { lines: ReportLine[] }) {
 
 function TotalRow({ label, amount }: { label: string; amount: number }) {
   return (
-    <div className="px-3 py-2 bg-gray-50 border-t border-gray-200 flex items-baseline">
-      <span className="text-xs font-semibold text-gray-700">{label}</span>
-      <span className="ml-auto text-sm font-mono font-semibold text-gray-900">{formatMoney(amount)}</span>
+    <div className="flex h-10 items-center px-6">
+      <span className="text-sm font-semibold">{label}</span>
+      <span className="data ml-auto text-sm font-semibold">{formatMoney(amount)}</span>
     </div>
   );
 }
@@ -168,5 +182,3 @@ function TotalRow({ label, amount }: { label: string; amount: number }) {
 function formatMoney(cents: number): string {
   return new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR" }).format(cents / 100);
 }
-
-const dateCls = "px-2 py-1 rounded border border-gray-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-black";

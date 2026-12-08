@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Button, Card, Field, Input, PageSkeleton, Select, Toolbar } from "../ui";
 
 interface Company {
   id: number;
@@ -61,113 +62,103 @@ export function SettingsPage() {
     setTimeout(() => setSavedAt(null), 2500);
   }
 
-  if (!company) return <div className="text-sm text-gray-400">Loading…</div>;
+  if (!company) return (
+    <>
+      <Toolbar title="Settings" />
+      <PageSkeleton />
+    </>
+  );
 
   const dirty = JSON.stringify(form) !== JSON.stringify(company);
 
   return (
-    <div>
-      <div className="flex items-baseline justify-between mb-1">
-        <h2 className="text-xl font-semibold">Settings</h2>
-        {savedAt && <span className="text-xs text-emerald-600">Saved</span>}
+    <>
+      <Toolbar title="Settings" subtitle={savedAt ? <span className="text-success">Saved</span> : null} />
+      <div className="mx-auto max-w-3xl p-6">
+        <p className="mb-6 text-sm text-muted">
+          Your company details. These appear on every invoice (HTML preview, PDF, UBL export) and are used to
+          compute cross-border VAT logic — e.g., a buyer in a different EU country with a VAT id triggers reverse charge.
+        </p>
+
+        <form onSubmit={save} className="space-y-4">
+          <Section title="Company" subtitle="Identity shown on invoices.">
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Legal name *" className="col-span-2">
+                <Input value={form.name ?? ""} onChange={(e) => update("name", e.target.value)}  required />
+              </Field>
+              <Field label="VAT number">
+                <Input value={form.vat_number ?? ""} onChange={(e) => update("vat_number", e.target.value || null)} className="data" placeholder="NL864312001B01" />
+              </Field>
+              <Field label="Chamber / KVK / CoC">
+                <Input value={form.chamber_number ?? ""} onChange={(e) => update("chamber_number", e.target.value || null)} className="data" />
+              </Field>
+              <Field label="Country">
+                <Select value={form.country ?? "NL"} onChange={(e) => update("country", e.target.value)}>
+                  {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                </Select>
+              </Field>
+              <Field label="Email">
+                <Input type="email" value={form.email ?? ""} onChange={(e) => update("email", e.target.value || null)}  placeholder="hello@yourcompany.example" />
+              </Field>
+              <Field label="Address" className="col-span-2">
+                <Input value={form.address_line1 ?? ""} onChange={(e) => update("address_line1", e.target.value || null)} />
+              </Field>
+              <Field label="Postal code">
+                <Input value={form.postal_code ?? ""} onChange={(e) => update("postal_code", e.target.value || null)} />
+              </Field>
+              <Field label="City">
+                <Input value={form.city ?? ""} onChange={(e) => update("city", e.target.value || null)} />
+              </Field>
+            </div>
+          </Section>
+
+          <Section title="Banking" subtitle="Shown in the payment block on invoices.">
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="IBAN" className="col-span-2">
+                <Input value={form.iban ?? ""} onChange={(e) => update("iban", e.target.value || null)} className="data" placeholder="NL12RABO0123456789" />
+              </Field>
+            </div>
+          </Section>
+
+          <Section title="Defaults" subtitle="Applied to new invoices unless overridden.">
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Default currency">
+                <Select value={form.default_currency ?? "EUR"} onChange={(e) => update("default_currency", e.target.value)}>
+                  {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                </Select>
+              </Field>
+              <Field label="Default payment terms (days)">
+                <Input type="number" min={0} value={form.default_due_days ?? 30} onChange={(e) => update("default_due_days", Number(e.target.value))} />
+              </Field>
+            </div>
+          </Section>
+
+          {error && <p className="text-sm text-danger">{error}</p>}
+
+          <div className="sticky bottom-0 -mx-6 flex items-center gap-3 border-t border-border bg-background px-6 py-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
+            <Button type="submit" variant="primary" disabled={saving || !dirty}>
+              {saving ? "Saving…" : "Save changes"}
+            </Button>
+            {dirty && !saving && <span className="text-sm text-warning">Unsaved changes</span>}
+            {!dirty && (
+              <span className="data ml-auto text-xs text-muted">
+                Last updated {company.updated_at}
+              </span>
+            )}
+          </div>
+        </form>
       </div>
-      <p className="text-sm text-gray-500 mb-6">
-        Your company details. These appear on every invoice (HTML preview, PDF, UBL export) and are used to
-        compute cross-border VAT logic — e.g., a buyer in a different EU country with a VAT id triggers reverse charge.
-      </p>
-
-      <form onSubmit={save} className="space-y-6">
-        <Section title="Company" subtitle="Identity shown on invoices.">
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Legal name *" full>
-              <input value={form.name ?? ""} onChange={(e) => update("name", e.target.value)} className={inputCls} required />
-            </Field>
-            <Field label="VAT number">
-              <input value={form.vat_number ?? ""} onChange={(e) => update("vat_number", e.target.value || null)} className={`${inputCls} font-mono`} placeholder="NL864312001B01" />
-            </Field>
-            <Field label="Chamber / KVK / CoC">
-              <input value={form.chamber_number ?? ""} onChange={(e) => update("chamber_number", e.target.value || null)} className={`${inputCls} font-mono`} />
-            </Field>
-            <Field label="Country">
-              <select value={form.country ?? "NL"} onChange={(e) => update("country", e.target.value)} className={inputCls}>
-                {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </Field>
-            <Field label="Email">
-              <input type="email" value={form.email ?? ""} onChange={(e) => update("email", e.target.value || null)} className={inputCls} placeholder="hello@yourcompany.example" />
-            </Field>
-            <Field label="Address" full>
-              <input value={form.address_line1 ?? ""} onChange={(e) => update("address_line1", e.target.value || null)} className={inputCls} />
-            </Field>
-            <Field label="Postal code">
-              <input value={form.postal_code ?? ""} onChange={(e) => update("postal_code", e.target.value || null)} className={inputCls} />
-            </Field>
-            <Field label="City">
-              <input value={form.city ?? ""} onChange={(e) => update("city", e.target.value || null)} className={inputCls} />
-            </Field>
-          </div>
-        </Section>
-
-        <Section title="Banking" subtitle="Shown in the payment block on invoices.">
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="IBAN" full>
-              <input value={form.iban ?? ""} onChange={(e) => update("iban", e.target.value || null)} className={`${inputCls} font-mono`} placeholder="NL12RABO0123456789" />
-            </Field>
-          </div>
-        </Section>
-
-        <Section title="Defaults" subtitle="Applied to new invoices unless overridden.">
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Default currency">
-              <select value={form.default_currency ?? "EUR"} onChange={(e) => update("default_currency", e.target.value)} className={inputCls}>
-                {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </Field>
-            <Field label="Default payment terms (days)">
-              <input type="number" min={0} value={form.default_due_days ?? 30} onChange={(e) => update("default_due_days", Number(e.target.value))} className={inputCls} />
-            </Field>
-          </div>
-        </Section>
-
-        {error && <p className="text-xs text-red-600">{error}</p>}
-
-        <div className="sticky bottom-0 -mx-4 px-4 py-3 bg-white/90 backdrop-blur border-t border-gray-100 flex gap-2 items-center">
-          <button
-            type="submit"
-            disabled={saving || !dirty}
-            className="px-3 py-1.5 rounded-lg bg-black text-white text-sm font-medium hover:bg-gray-800 disabled:opacity-50"
-          >
-            {saving ? "Saving…" : "Save changes"}
-          </button>
-          {dirty && !saving && <span className="text-xs text-amber-600">Unsaved changes</span>}
-          {!dirty && (
-            <span className="text-xs text-gray-400 ml-auto">
-              Last updated {company.updated_at}
-            </span>
-          )}
-        </div>
-      </form>
-    </div>
+    </>
   );
 }
 
 function Section({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return (
-    <div>
-      <h3 className="text-sm font-semibold text-gray-800 mb-1">{title}</h3>
-      {subtitle && <p className="text-xs text-gray-500 mb-3">{subtitle}</p>}
+    <Card className="p-5">
+      <h2 className="card-title">{title}</h2>
+      {subtitle && <p className="mb-4 mt-0.5 text-sm text-muted">{subtitle}</p>}
       {children}
-    </div>
+    </Card>
   );
 }
 
-function Field({ label, full, children }: { label: string; full?: boolean; children: React.ReactNode }) {
-  return (
-    <label className={`text-xs text-gray-500 ${full ? "col-span-2" : ""}`}>
-      <span className="block mb-1">{label}</span>
-      {children}
-    </label>
-  );
-}
-
-const inputCls = "w-full px-2 py-1.5 rounded-md border border-gray-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-black";

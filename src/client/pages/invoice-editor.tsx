@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
+import { CaretRight, DownloadSimple, Eye, Plus, Trash, X } from "@phosphor-icons/react";
 import { ConfirmButton, notify } from "../notice";
 import { refused } from "../refusal";
 import { Link, navigate } from "../router";
+import {
+  Badge, Button, Card, Empty, Field, Input, PageSkeleton, Select, Skeleton, Textarea, Toolbar, Tooltip,
+  buttonClass, cellFieldClass, thClass,
+} from "../ui";
+import { STATUS_LABEL, STATUS_TONE, TYPE_LABEL } from "./invoices";
 
 type InvoiceStatus = "draft" | "issued" | "sent" | "paid" | "cancelled";
 type InvoiceType = "invoice" | "credit_note" | "quote";
@@ -70,14 +76,6 @@ interface Company {
   vat_number: string | null;
 }
 
-const STATUS_TONE: Record<InvoiceStatus, string> = {
-  draft: "bg-gray-100 text-gray-600",
-  issued: "bg-blue-50 text-blue-700",
-  sent: "bg-indigo-50 text-indigo-700",
-  paid: "bg-emerald-50 text-emerald-700",
-  cancelled: "bg-red-50 text-red-700",
-};
-
 export function InvoiceEditorPage({ id }: { id: number }) {
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [party, setParty] = useState<Party | null>(null);
@@ -106,12 +104,17 @@ export function InvoiceEditorPage({ id }: { id: number }) {
   }, [id]);
 
   if (error) return (
-    <div className="text-center py-16">
-      <p className="text-sm text-gray-500">{error}</p>
-      <Link to="/invoices" className="text-sm text-blue-600 hover:underline mt-2 inline-block">Back to invoices</Link>
-    </div>
+    <>
+      <Toolbar title={<Crumb>Invoice</Crumb>} />
+      <Empty title={error} action={<Link to="/invoices" className={buttonClass()}>Back to invoices</Link>} />
+    </>
   );
-  if (!invoice) return <div className="text-sm text-gray-400">Loading…</div>;
+  if (!invoice) return (
+    <>
+      <Toolbar title={<Crumb>Invoice</Crumb>} />
+      <PageSkeleton />
+    </>
+  );
 
   const editable = invoice.status === "draft";
 
@@ -193,197 +196,206 @@ export function InvoiceEditorPage({ id }: { id: number }) {
     navigate("/invoices");
   }
 
+  const title = invoice.number ?? `Draft invoice #${invoice.id}`;
+
   return (
-    <div>
-      <div className="flex items-baseline gap-3 mb-1">
-        <Link to="/invoices" className="text-xs text-gray-500 hover:text-gray-800">← Invoices</Link>
-        <h2 className="text-xl font-semibold flex-1">
-          {invoice.number ?? <span className="text-gray-400">Draft invoice #{invoice.id}</span>}
-        </h2>
-        <span className={`text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded ${STATUS_TONE[invoice.status]}`}>
-          {invoice.status}
-        </span>
-      </div>
-      <p className="text-sm text-gray-500 mb-6 capitalize">{invoice.type.replace("_", " ")}</p>
+    <>
+      <Toolbar
+        title={<Crumb>{title}</Crumb>}
+        subtitle={<><Badge tone={STATUS_TONE[invoice.status]}>{STATUS_LABEL[invoice.status]}</Badge><span>{TYPE_LABEL[invoice.type]}</span></>}
+      />
 
-      <section className="grid grid-cols-2 gap-4 mb-6 text-xs">
-        <div className="border border-gray-200 rounded-lg p-3">
-          <div className="text-gray-400 mb-1">From</div>
-          {company ? (
-            <>
-              <div className="text-sm font-medium text-gray-800">{company.name}</div>
-              <div className="text-gray-500">{company.country}{company.vat_number ? ` · ${company.vat_number}` : ""}</div>
-            </>
-          ) : <span className="text-gray-400">…</span>}
-        </div>
-        <div className="border border-gray-200 rounded-lg p-3">
-          <div className="text-gray-400 mb-1">To</div>
-          {party ? (
-            <>
-              <div className="text-sm font-medium text-gray-800">{party.name}</div>
-              <div className="text-gray-500">{party.country}{party.vat_number ? ` · ${party.vat_number}` : ""}</div>
-            </>
-          ) : <span className="text-gray-400">…</span>}
-        </div>
-      </section>
-
-      <section className="grid grid-cols-3 gap-3 mb-6">
-        <Field label="Issue date">
-          <input
-            type="date"
-            value={invoice.issue_date ?? ""}
-            disabled={!editable}
-            onChange={(e) => setInvoice({ ...invoice, issue_date: e.target.value })}
-            onBlur={(e) => patchInvoice({ issue_date: e.target.value || null } as Partial<Invoice>)}
-            className={inputCls}
-          />
-        </Field>
-        <Field label="Due date">
-          <input
-            type="date"
-            value={invoice.due_date ?? ""}
-            disabled={!editable}
-            onChange={(e) => setInvoice({ ...invoice, due_date: e.target.value })}
-            onBlur={(e) => patchInvoice({ due_date: e.target.value || null } as Partial<Invoice>)}
-            className={inputCls}
-          />
-        </Field>
-        <Field label="Reference">
-          <input
-            value={invoice.reference ?? ""}
-            disabled={!editable}
-            onChange={(e) => setInvoice({ ...invoice, reference: e.target.value })}
-            onBlur={(e) => patchInvoice({ reference: e.target.value || null } as Partial<Invoice>)}
-            placeholder="PO-1234"
-            className={inputCls}
-          />
-        </Field>
-      </section>
-
-      <section className="mb-4">
-        <div className="text-xs text-gray-500 mb-2 flex items-center gap-2">
-          <span>Lines</span>
-          {editable && products.length > 0 && (
-            <select
-              onChange={(e) => { if (e.target.value) { addLineFromProduct(Number(e.target.value)); e.target.value = ""; } }}
-              className="text-xs px-2 py-1 rounded border border-gray-200 bg-white ml-auto"
-            >
-              <option value="">+ Add from product…</option>
-              {products.map((p) => (
-                <option key={p.id} value={p.id}>{p.name} — {formatMoney(p.price_cents, p.currency)}</option>
-              ))}
-            </select>
+      <div className="mx-auto max-w-5xl space-y-6 p-6">
+        <div className="flex flex-wrap items-center gap-2">
+          {invoice.status === "draft" && (
+            <Button variant="primary" onClick={issue}>Issue invoice</Button>
           )}
-          {editable && (
-            <button onClick={addBlankLine} className="text-xs text-blue-600 hover:underline">+ Blank line</button>
+          {invoice.status === "issued" && (
+            <>
+              <Button variant="primary" onClick={() => setStatus("sent")}>Mark sent</Button>
+              <Button onClick={() => setStatus("paid")}>Mark paid</Button>
+            </>
+          )}
+          {invoice.status === "sent" && (
+            <Button variant="primary" onClick={() => setStatus("paid")}>Mark paid</Button>
+          )}
+          <a href={`/api/invoices/${invoice.id}/preview`} target="_blank" rel="noopener noreferrer" className={buttonClass()}>
+            <Eye size={16} />
+            Preview
+          </a>
+          <a href={`/api/invoices/${invoice.id}/pdf`} className={buttonClass()}>
+            <DownloadSimple size={16} />
+            Download PDF
+          </a>
+          {invoice.type !== "quote" && (
+            <Tooltip label="Peppol BIS Billing 3.0 UBL XML">
+              <a href={`/api/invoices/${invoice.id}/ubl`} className={buttonClass()}>
+                <DownloadSimple size={16} />
+                Download UBL
+              </a>
+            </Tooltip>
+          )}
+          {invoice.status !== "cancelled" && invoice.status !== "paid" && invoice.status !== "draft" && (
+            <Button variant="ghost" onClick={() => setStatus("cancelled")}>Cancel invoice</Button>
+          )}
+          {invoice.status === "draft" && (
+            <span className="ml-auto">
+              <ConfirmButton
+                prompt={`Delete draft invoice #${invoice.id}?`}
+                detail={`This deletes the draft${party ? ` to ${party.name}` : ""} and its ${invoice.lines.length} ${invoice.lines.length === 1 ? "line" : "lines"}.`}
+                onConfirm={remove}
+                variant="danger"
+              >
+                <Trash size={16} />
+                Delete
+              </ConfirmButton>
+            </span>
           )}
         </div>
-        {invoice.lines.length === 0 ? (
-          <div className="text-center py-8 border border-dashed border-gray-200 rounded-lg text-sm text-gray-400">
-            No lines yet.
-          </div>
-        ) : (
-          <div className="border border-gray-100 rounded-lg overflow-hidden">
-            <table className="w-full text-xs">
-              <thead className="bg-gray-50 text-gray-500">
-                <tr>
-                  <th className="text-left font-normal px-2 py-2 w-7/12">Description</th>
-                  <th className="text-right font-normal px-2 py-2">Qty</th>
-                  <th className="text-right font-normal px-2 py-2">Price</th>
-                  <th className="text-right font-normal px-2 py-2">VAT %</th>
-                  <th className="text-right font-normal px-2 py-2">Total</th>
-                  <th className="px-2 py-2"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {invoice.lines.map((line) => (
-                  <LineRow
-                    key={line.id}
-                    line={line}
-                    currency={invoice.currency}
-                    accounts={accounts}
-                    editable={editable}
-                    onPatch={(body) => patchLine(line.id, body)}
-                    onDelete={() => removeLine(line.id)}
-                  />
+
+        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Card className="p-4">
+            <p className="section-label mb-1">From</p>
+            {company ? (
+              <>
+                <p className="font-medium">{company.name}</p>
+                <p className="text-sm text-muted">{company.country}{company.vat_number ? ` · ${company.vat_number}` : ""}</p>
+              </>
+            ) : <Skeleton className="mt-2 h-3 w-40" />}
+          </Card>
+          <Card className="p-4">
+            <p className="section-label mb-1">To</p>
+            {party ? (
+              <>
+                <p className="font-medium">{party.name}</p>
+                <p className="text-sm text-muted">{party.country}{party.vat_number ? ` · ${party.vat_number}` : ""}</p>
+              </>
+            ) : <Skeleton className="mt-2 h-3 w-40" />}
+          </Card>
+        </section>
+
+        <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <Field label="Issue date">
+            <Input
+              type="date"
+              value={invoice.issue_date ?? ""}
+              disabled={!editable}
+              onChange={(e) => setInvoice({ ...invoice, issue_date: e.target.value })}
+              onBlur={(e) => patchInvoice({ issue_date: e.target.value || null } as Partial<Invoice>)}
+            />
+          </Field>
+          <Field label="Due date">
+            <Input
+              type="date"
+              value={invoice.due_date ?? ""}
+              disabled={!editable}
+              onChange={(e) => setInvoice({ ...invoice, due_date: e.target.value })}
+              onBlur={(e) => patchInvoice({ due_date: e.target.value || null } as Partial<Invoice>)}
+            />
+          </Field>
+          <Field label="Reference">
+            <Input
+              value={invoice.reference ?? ""}
+              disabled={!editable}
+              onChange={(e) => setInvoice({ ...invoice, reference: e.target.value })}
+              onBlur={(e) => patchInvoice({ reference: e.target.value || null } as Partial<Invoice>)}
+              placeholder="PO-1234"
+            />
+          </Field>
+        </section>
+
+        <Card className="overflow-hidden">
+          <div className="flex flex-wrap items-center gap-2 border-b border-border px-6 py-3">
+            <h2 className="card-title flex-1">
+              Lines <span className="data ml-1 text-[0.8125rem] font-normal text-muted">{invoice.lines.length}</span>
+            </h2>
+            {editable && products.length > 0 && (
+              <Select
+                view
+                aria-label="Add a line from a product"
+                className="max-w-full"
+                onChange={(e) => { if (e.target.value) { addLineFromProduct(Number(e.target.value)); e.target.value = ""; } }}
+              >
+                <option value="">Add from product…</option>
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name} — {formatMoney(p.price_cents, p.currency)}</option>
                 ))}
-              </tbody>
-            </table>
+              </Select>
+            )}
+            {editable && (
+              <Button onClick={addBlankLine}><Plus size={16} />Blank line</Button>
+            )}
           </div>
-        )}
-      </section>
+          {invoice.lines.length === 0 ? (
+            <Empty
+              title="No lines yet"
+              hint={editable ? "Add a line from a product, or a blank line to type in." : undefined}
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[40rem] border-collapse">
+                <thead>
+                  <tr className="border-b border-rule">
+                    <th className={`${thClass} w-7/12`}>Description</th>
+                    <th className={`${thClass} text-right`}>Qty</th>
+                    <th className={`${thClass} text-right`}>Price</th>
+                    <th className={`${thClass} text-right`}>VAT %</th>
+                    <th className={`${thClass} text-right`}>Total</th>
+                    <th className={thClass}><span className="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {invoice.lines.map((line) => (
+                    <LineRow
+                      key={line.id}
+                      line={line}
+                      currency={invoice.currency}
+                      accounts={accounts}
+                      editable={editable}
+                      onPatch={(body) => patchLine(line.id, body)}
+                      onDelete={() => removeLine(line.id)}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <div className="border-t border-border px-6 py-4">
+            <div className="ml-auto w-full max-w-72 space-y-1 text-sm">
+              <Row label="Subtotal" value={formatMoney(invoice.subtotal_cents, invoice.currency)} />
+              <Row label="VAT" value={formatMoney(invoice.vat_cents, invoice.currency)} />
+              <Row label="Total" value={formatMoney(invoice.total_cents, invoice.currency)} bold />
+              {invoice.reverse_charge ? (
+                <p className="pt-2 text-xs text-warning">
+                  Reverse charge applies — VAT to be accounted for by recipient (Art. 196 EU VAT Directive).
+                </p>
+              ) : null}
+            </div>
+          </div>
+        </Card>
 
-      <section className="border-t border-gray-100 pt-4 mb-6">
-        <div className="ml-auto w-72 text-sm space-y-1">
-          <Row label="Subtotal" value={formatMoney(invoice.subtotal_cents, invoice.currency)} />
-          <Row label="VAT" value={formatMoney(invoice.vat_cents, invoice.currency)} />
-          <Row label="Total" value={formatMoney(invoice.total_cents, invoice.currency)} bold />
-          {invoice.reverse_charge ? (
-            <p className="text-xs text-amber-700 mt-2">
-              Reverse charge applies — VAT to be accounted for by recipient (Art. 196 EU VAT Directive).
-            </p>
-          ) : null}
-        </div>
-      </section>
-
-      <section className="mb-6">
-        <Field label="Notes" full>
-          <textarea
+        <Field label="Notes">
+          <Textarea
             value={invoice.notes ?? ""}
             disabled={!editable}
             onChange={(e) => setInvoice({ ...invoice, notes: e.target.value })}
             onBlur={(e) => patchInvoice({ notes: e.target.value || null } as Partial<Invoice>)}
-            className={`${inputCls} h-20 resize-y`}
+            className="h-20 resize-y"
           />
         </Field>
-      </section>
+      </div>
+    </>
+  );
+}
 
-      <section className="flex gap-2 flex-wrap">
-        <a
-          href={`/api/invoices/${invoice.id}/preview`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="px-3 py-1.5 rounded-lg border border-gray-200 text-sm text-gray-700 hover:bg-gray-50"
-        >
-          Preview
-        </a>
-        <a
-          href={`/api/invoices/${invoice.id}/pdf`}
-          className="px-3 py-1.5 rounded-lg border border-gray-200 text-sm text-gray-700 hover:bg-gray-50"
-        >
-          Download PDF
-        </a>
-        {invoice.type !== "quote" && (
-          <a
-            href={`/api/invoices/${invoice.id}/ubl`}
-            className="px-3 py-1.5 rounded-lg border border-gray-200 text-sm text-gray-700 hover:bg-gray-50"
-            title="Peppol BIS Billing 3.0 UBL XML"
-          >
-            Download UBL
-          </a>
-        )}
-        {invoice.status === "draft" && (
-          <button onClick={issue} className="px-3 py-1.5 rounded-lg bg-black text-white text-sm font-medium hover:bg-gray-800">
-            Issue invoice
-          </button>
-        )}
-        {invoice.status === "issued" && (
-          <>
-            <button onClick={() => setStatus("sent")} className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700">Mark sent</button>
-            <button onClick={() => setStatus("paid")} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700">Mark paid</button>
-          </>
-        )}
-        {invoice.status === "sent" && (
-          <button onClick={() => setStatus("paid")} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700">Mark paid</button>
-        )}
-        {invoice.status !== "cancelled" && invoice.status !== "paid" && invoice.status !== "draft" && (
-          <button onClick={() => setStatus("cancelled")} className="px-3 py-1.5 rounded-lg border border-gray-200 text-sm text-gray-600 hover:bg-gray-50">Cancel</button>
-        )}
-        {invoice.status === "draft" && (
-          <span className="ml-auto"><ConfirmButton prompt="Delete this draft?" onConfirm={remove} className="px-3 py-1.5 rounded-lg border border-red-200 text-sm text-red-600 hover:bg-red-50">Delete</ConfirmButton></span>
-        )}
-      </section>
-    </div>
+/** Invoices › this invoice: the way back rides in the title. */
+function Crumb({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <Link to="/invoices" className="font-medium text-muted hover:text-foreground">Invoices</Link>
+      <CaretRight size={12} className="shrink-0 text-faint" aria-hidden="true" />
+      <span className="truncate">{children}</span>
+    </span>
   );
 }
 
@@ -407,20 +419,22 @@ function LineRow({
   const reverseCharge = line.subtotal_cents > 0 && line.vat_cents === 0 && line.vat_rate > 0;
 
   return (
-    <tr className="border-t border-gray-100">
-      <td className="px-2 py-1 align-top">
+    <tr className="border-b border-rule last:border-b-0">
+      <td className="py-1 pl-4.5 pr-1.5 align-top">
         <input
+          aria-label="Description"
           value={local.description}
           disabled={!editable}
           onChange={(e) => setLocal({ ...local, description: e.target.value })}
           onBlur={() => local.description !== line.description && onPatch({ description: local.description })}
-          className={cellCls}
+          className={`h-7 ${cellFieldClass}`}
         />
         {editable && (
           <select
+            aria-label="Account"
             value={local.account_code ?? ""}
             onChange={(e) => { const v = e.target.value || null; setLocal({ ...local, account_code: v }); onPatch({ account_code: v }); }}
-            className="text-[10px] mt-1 w-full px-1 py-0.5 rounded border border-transparent hover:border-gray-200 bg-transparent text-gray-500"
+            className={`mt-0.5 h-6 ${cellFieldClass} text-xs text-muted`}
           >
             <option value="">no account</option>
             {accounts.map((a) => (
@@ -429,46 +443,51 @@ function LineRow({
           </select>
         )}
       </td>
-      <td className="px-2 py-1 align-top text-right">
+      <td className="px-1.5 py-1 align-top text-right">
         <input
+          aria-label="Quantity"
           type="number"
           step="0.01"
           value={local.quantity}
           disabled={!editable}
           onChange={(e) => setLocal({ ...local, quantity: Number(e.target.value) })}
           onBlur={() => local.quantity !== line.quantity && onPatch({ quantity: local.quantity })}
-          className={`${cellCls} text-right w-16`}
+          className={`h-7 ${cellFieldClass} data w-16 text-right`}
         />
       </td>
-      <td className="px-2 py-1 align-top text-right">
+      <td className="px-1.5 py-1 align-top text-right">
         <input
+          aria-label="Price"
           type="number"
           step="0.01"
           value={(local.unit_price_cents / 100).toFixed(2)}
           disabled={!editable}
           onChange={(e) => setLocal({ ...local, unit_price_cents: Math.round(Number(e.target.value) * 100) })}
           onBlur={() => local.unit_price_cents !== line.unit_price_cents && onPatch({ unit_price_cents: local.unit_price_cents })}
-          className={`${cellCls} text-right w-24`}
+          className={`h-7 ${cellFieldClass} data w-24 text-right`}
         />
       </td>
-      <td className="px-2 py-1 align-top text-right">
+      <td className="px-1.5 py-1 align-top text-right">
         <input
+          aria-label="VAT %"
           type="number"
           step="0.1"
           value={local.vat_rate}
           disabled={!editable}
           onChange={(e) => setLocal({ ...local, vat_rate: Number(e.target.value) })}
           onBlur={() => local.vat_rate !== line.vat_rate && onPatch({ vat_rate: local.vat_rate })}
-          className={`${cellCls} text-right w-16`}
+          className={`h-7 ${cellFieldClass} data w-16 text-right`}
         />
-        {reverseCharge && <div className="text-[10px] text-amber-700 mt-0.5">(reverse)</div>}
+        {reverseCharge && <div className="mt-0.5 pr-1.5 text-xs text-warning">Reverse charge</div>}
       </td>
-      <td className="px-2 py-1 align-top text-right font-mono whitespace-nowrap">
+      <td className="data h-9 whitespace-nowrap px-3 py-1 align-top text-right text-[0.8125rem] font-medium leading-7">
         {formatMoney(line.total_cents, currency)}
       </td>
-      <td className="px-1 py-1 align-top text-right">
+      <td className="py-1 pl-1 pr-4 align-top text-right">
         {editable && (
-          <button onClick={onDelete} className="text-gray-300 hover:text-red-600 text-sm leading-none">×</button>
+          <Button variant="ghost" size="sm" title="Remove line" onClick={onDelete} className="mt-0.5">
+            <X size={14} />
+          </Button>
         )}
       </td>
     </tr>
@@ -477,19 +496,10 @@ function LineRow({
 
 function Row({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
   return (
-    <div className={`flex justify-between ${bold ? "font-semibold text-gray-900 pt-1 border-t border-gray-100" : "text-gray-600"}`}>
+    <div className={`flex justify-between ${bold ? "mt-1 border-t border-border pt-2 font-semibold text-foreground" : "text-muted"}`}>
       <span>{label}</span>
-      <span className="font-mono">{value}</span>
+      <span className="data">{value}</span>
     </div>
-  );
-}
-
-function Field({ label, full, children }: { label: string; full?: boolean; children: React.ReactNode }) {
-  return (
-    <label className={`text-xs text-gray-500 ${full ? "col-span-3" : ""}`}>
-      <span className="block mb-1">{label}</span>
-      {children}
-    </label>
   );
 }
 
@@ -497,5 +507,3 @@ function formatMoney(cents: number, currency: string): string {
   return new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(cents / 100);
 }
 
-const inputCls = "w-full px-2 py-1.5 rounded-md border border-gray-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-black disabled:bg-gray-50 disabled:text-gray-500";
-const cellCls = "w-full px-1 py-0.5 rounded border border-transparent hover:border-gray-200 focus:border-gray-400 focus:outline-none bg-transparent text-sm disabled:text-gray-500";
