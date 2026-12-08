@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { AppNav, embedded, reportLocation } from "@clawnify/app/client";
+import { AppNav, reportLocation } from "@clawnify/app/client";
 import { Notice } from "./notice";
 import { AccountsPage } from "./pages/accounts";
 import { HomePage } from "./pages/home";
@@ -11,19 +11,10 @@ import { ProductsPage } from "./pages/products";
 import { ReportsPage } from "./pages/reports";
 import { SettingsPage } from "./pages/settings";
 import { Link, navigate, usePath } from "./router";
+import { Empty, Toolbar, buttonClass } from "./ui";
 
-const NAV: { to: string; label: string }[] = [
-  { to: "/invoices", label: "Invoices" },
-  { to: "/customers", label: "Customers" },
-  { to: "/suppliers", label: "Suppliers" },
-  { to: "/products", label: "Products" },
-  { to: "/journals", label: "Journal" },
-  { to: "/reports", label: "Reports" },
-  { to: "/accounts", label: "Accounts" },
-];
-
-// Embedded in the Clawnify workspace, the dashboard sidebar draws these and the
-// in-page header is hidden. Standalone keeps the header below.
+// One nav: inside the Clawnify workspace the dashboard sidebar draws it;
+// anywhere else <AppNav> draws it as the app's own sidebar.
 const HOST_NAV = [
   { items: [
     { id: "home", label: "Home", icon: "home", href: "/", home: true },
@@ -53,33 +44,11 @@ export function App() {
   }, [path]);
 
   return (
-    <div className="max-w-3xl mx-auto px-4 pb-20">
-      {embedded ? (
-        <div className="pt-8" />
-      ) : (
-      <header className="flex items-baseline gap-6 mt-8 mb-8 pb-4 border-b border-gray-100 flex-wrap">
-        <Link to="/" className="text-xl font-semibold text-gray-900 hover:no-underline">
-          open-books
-        </Link>
-        <nav className="flex gap-4 text-sm">
-          {NAV.map((n) => (
-            <Link key={n.to} to={n.to} className="text-gray-500 hover:text-gray-900" activeClassName="!text-gray-900 font-medium">
-              {n.label}
-            </Link>
-          ))}
-        </nav>
-        <Link to="/settings" className="ml-auto text-sm text-gray-500 hover:text-gray-900" activeClassName="!text-gray-900 font-medium">
-          Settings
-        </Link>
-      </header>
-      )}
-      <Notice />
-      <main>{renderRoute(path)}</main>
-      {/* Inside Clawnify the dashboard sidebar draws HOST_NAV; anywhere else the
-          header above stays, and the notice card sits here. */}
+    <div className="flex h-dvh flex-col md:flex-row">
       <AppNav title="Books" icon="book-open" groups={HOST_NAV} active={activeNavId(path)}
-        onNavigate={(item) => item.href && navigate(item.href)}
-        standalone={(nav) => nav.card && <div className="mt-12 max-w-xs">{nav.card}</div>} />
+        onNavigate={(item) => item.href && navigate(item.href)} />
+      <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">{renderRoute(path)}</main>
+      <Notice />
     </div>
   );
 }
@@ -101,9 +70,9 @@ function renderRoute(path: string) {
 
 function NotFound({ path }: { path: string }) {
   return (
-    <div className="text-center py-16">
-      <p className="text-sm text-gray-500">No page at <span className="font-mono">{path}</span></p>
-      <Link to="/" className="text-sm text-blue-600 hover:underline mt-2 inline-block">Back home</Link>
-    </div>
+    <>
+      <Toolbar title="Not found" />
+      <Empty title={`No page at ${path}`} action={<Link to="/" className={buttonClass()}>Back home</Link>} />
+    </>
   );
 }

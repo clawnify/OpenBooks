@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
+import { Plus, Trash } from "@phosphor-icons/react";
 import { ConfirmButton } from "../notice";
+import {
+  Button, Chip, Empty, Field, Input, Modal, ModalBody, ModalFooter, SearchInput, Select, SkeletonRows, Textarea, Toolbar,
+  tdClass, thClass,
+} from "../ui";
 
 type ProductKind = "good" | "service";
 
@@ -28,6 +33,7 @@ const UNITS = ["unit", "hour", "day", "kg", "m", "m²", "month", "license"];
 
 export function ProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
   const [q, setQ] = useState("");
@@ -38,6 +44,7 @@ export function ProductsPage() {
     if (q) params.set("q", q);
     const res = await fetch(`/api/products?${params}`);
     setProducts(await res.json());
+    setLoaded(true);
   }
 
   async function loadAccounts() {
@@ -54,79 +61,81 @@ export function ProductsPage() {
     load();
   }
 
+  const close = () => { setShowForm(false); setEditing(null); };
+
   return (
-    <div>
-      <div className="flex items-baseline justify-between mb-1">
-        <h2 className="text-xl font-semibold">Products & Services</h2>
-        <span className="text-xs text-gray-400">{products.length} {products.length === 1 ? "item" : "items"}</span>
-      </div>
-      <p className="text-sm text-gray-500 mb-6">Catalogue of what you sell.</p>
+    <>
+      <Toolbar
+        title="Products & Services"
+        subtitle={loaded ? <span className="data">{products.length} {products.length === 1 ? "item" : "items"}</span> : null}
+      >
+        <SearchInput value={q} onChange={setQ} placeholder="Search by name, SKU, description…" />
+        <Button variant="primary" onClick={() => { setEditing(null); setShowForm(true); }}>
+          <Plus size={16} />
+          Add product
+        </Button>
+      </Toolbar>
 
-      <div className="flex gap-2 mb-4">
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search by name, SKU, description…"
-          className="flex-1 px-3 py-1.5 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-black"
-        />
-        <button
-          onClick={() => { setEditing(null); setShowForm(!showForm); }}
-          className="px-3 py-1.5 rounded-lg bg-black text-white text-sm font-medium hover:bg-gray-800"
-        >
-          {showForm && !editing ? "Cancel" : "Add product"}
-        </button>
-      </div>
+      <Modal open={showForm || editing !== null} onClose={close} title={editing ? `Edit ${editing.name}` : "Add product"} wide>
+        <ProductForm key={editing?.id ?? "new"} initial={editing} accounts={accounts} onSave={() => { close(); load(); }} onCancel={close} />
+      </Modal>
 
-      {(showForm || editing) && (
-        <ProductForm
-          initial={editing}
-          accounts={accounts}
-          onSave={() => { setShowForm(false); setEditing(null); load(); }}
-          onCancel={() => { setShowForm(false); setEditing(null); }}
-        />
-      )}
-
-      {products.length === 0 ? (
-        <div className="text-center py-12 border border-dashed border-gray-200 rounded-lg">
-          <p className="text-sm text-gray-500">No products yet.</p>
-        </div>
+      {loaded && products.length === 0 ? (
+        q ? (
+          <Empty title={`No products match “${q}”`} action={<Button onClick={() => setQ("")}>Clear search</Button>} />
+        ) : (
+          <Empty
+            title="No products yet"
+            hint="The catalogue of what you sell. A product fills an invoice line with its price, VAT rate and income account."
+            action={<Button variant="primary" onClick={() => setShowForm(true)}><Plus size={16} />Add product</Button>}
+          />
+        )
       ) : (
-        <ul className="divide-y divide-gray-100 border border-gray-100 rounded-lg overflow-hidden">
-          {products.map((p) => (
-            <li key={p.id} className="px-4 py-3 hover:bg-gray-50 flex items-center gap-4">
-              <span className={`text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded ${p.kind === "service" ? "bg-emerald-50 text-emerald-700" : "bg-blue-50 text-blue-700"}`}>
-                {p.kind}
-              </span>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-baseline gap-2">
-                  <span className="font-medium text-sm text-gray-800 truncate">{p.name}</span>
-                  {p.sku && <span className="text-xs font-mono text-gray-400">{p.sku}</span>}
-                </div>
-                <div className="text-xs text-gray-500 mt-0.5 flex flex-wrap gap-x-3">
-                  <span>{formatMoney(p.price_cents, p.currency)} / {p.unit}</span>
-                  <span>{p.vat_rate}% VAT</span>
-                  {p.income_account && <span className="font-mono">{p.income_account}</span>}
-                </div>
-              </div>
-              <button
-                onClick={() => { setEditing(p); setShowForm(false); }}
-                className="text-xs text-gray-500 hover:text-gray-800 px-2 py-1"
-              >
-                Edit
-              </button>
-              <ConfirmButton
-                prompt="Delete this product?"
-                onConfirm={() => remove(p.id)}
-                className="text-gray-300 hover:text-red-600 text-lg leading-none px-1"
-                title="Delete"
-              >
-                ×
-              </ConfirmButton>
-            </li>
-          ))}
-        </ul>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[48rem] border-collapse">
+            <thead>
+              <tr className="border-b border-border">
+                <th className={thClass}>Name</th>
+                <th className={thClass}>Type</th>
+                <th className={thClass}>SKU</th>
+                <th className={`${thClass} text-right`}>Price</th>
+                <th className={`${thClass} text-right`}>VAT</th>
+                <th className={thClass}>Income account</th>
+                <th className={thClass}><span className="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {!loaded ? <SkeletonRows columns={7} rows={4} /> : products.map((p) => (
+                <tr key={p.id} className="border-b border-rule transition-colors hover:bg-sunken">
+                  <td className={`${tdClass} font-medium`}>{p.name}</td>
+                  <td className={tdClass}><Chip>{p.kind === "service" ? "Service" : "Good"}</Chip></td>
+                  <td className={`${tdClass} data whitespace-nowrap text-muted`}>{p.sku ?? ""}</td>
+                  <td className={`${tdClass} data whitespace-nowrap text-right`}>
+                    {formatMoney(p.price_cents, p.currency)} <span className="text-muted">/ {p.unit}</span>
+                  </td>
+                  <td className={`${tdClass} data whitespace-nowrap text-right`}>{p.vat_rate}%</td>
+                  <td className={`${tdClass} data whitespace-nowrap text-muted`}>{p.income_account ?? ""}</td>
+                  <td className={tdClass}>
+                    <span className="flex items-center justify-end gap-1">
+                      <Button size="sm" variant="ghost" onClick={() => { setEditing(p); setShowForm(false); }}>Edit</Button>
+                      <ConfirmButton
+                        prompt={`Delete ${p.name}?`}
+                        detail={`This removes ${p.name} from the catalogue.`}
+                        onConfirm={() => remove(p.id)}
+                        size="sm"
+                        title="Delete"
+                      >
+                        <Trash size={14} />
+                      </ConfirmButton>
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -189,57 +198,57 @@ function ProductForm({
   }
 
   return (
-    <form onSubmit={submit} className="border border-gray-200 rounded-lg p-4 mb-4 bg-gray-50/50">
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Name *" full>
-          <input value={form.name} onChange={(e) => update("name", e.target.value)} className={inputCls} required />
-        </Field>
-        <Field label="Type">
-          <select value={form.kind} onChange={(e) => update("kind", e.target.value as ProductKind)} className={inputCls}>
-            <option value="service">Service</option>
-            <option value="good">Good</option>
-          </select>
-        </Field>
-        <Field label="SKU">
-          <input value={form.sku} onChange={(e) => update("sku", e.target.value)} className={`${inputCls} font-mono`} />
-        </Field>
-        <Field label="Description" full>
-          <textarea value={form.description} onChange={(e) => update("description", e.target.value)} className={`${inputCls} h-16 resize-y`} />
-        </Field>
-        <Field label="Unit price">
-          <input type="number" step="0.01" value={form.price} onChange={(e) => update("price", e.target.value)} className={inputCls} />
-        </Field>
-        <Field label="Currency">
-          <select value={form.currency} onChange={(e) => update("currency", e.target.value)} className={inputCls}>
-            {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </Field>
-        <Field label="VAT rate (%)">
-          <input type="number" step="0.1" value={form.vat_rate} onChange={(e) => update("vat_rate", e.target.value)} className={inputCls} />
-        </Field>
-        <Field label="Unit">
-          <select value={form.unit} onChange={(e) => update("unit", e.target.value)} className={inputCls}>
-            {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-          </select>
-        </Field>
-        <Field label="Income account (RGS)" full>
-          <select value={form.income_account} onChange={(e) => update("income_account", e.target.value)} className={inputCls}>
-            <option value="">(none)</option>
-            {accounts.map((a) => (
-              <option key={a.rgs_code} value={a.rgs_code}>{a.rgs_code} — {a.omskort}</option>
-            ))}
-          </select>
-        </Field>
-      </div>
-      {error && <p className="text-xs text-red-600 mt-3">{error}</p>}
-      <div className="flex gap-2 mt-4">
-        <button type="submit" disabled={saving} className="px-3 py-1.5 rounded-lg bg-black text-white text-sm font-medium hover:bg-gray-800 disabled:opacity-50">
+    <form onSubmit={submit}>
+      <ModalBody>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Name *" className="col-span-2">
+            <Input autoFocus value={form.name} onChange={(e) => update("name", e.target.value)} required />
+          </Field>
+          <Field label="Type">
+            <Select value={form.kind} onChange={(e) => update("kind", e.target.value as ProductKind)}>
+              <option value="service">Service</option>
+              <option value="good">Good</option>
+            </Select>
+          </Field>
+          <Field label="SKU">
+            <Input value={form.sku} onChange={(e) => update("sku", e.target.value)} className="data" />
+          </Field>
+          <Field label="Description" className="col-span-2">
+            <Textarea value={form.description} onChange={(e) => update("description", e.target.value)} className="h-16 resize-y" />
+          </Field>
+          <Field label="Unit price">
+            <Input type="number" step="0.01" value={form.price} onChange={(e) => update("price", e.target.value)} />
+          </Field>
+          <Field label="Currency">
+            <Select value={form.currency} onChange={(e) => update("currency", e.target.value)}>
+              {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            </Select>
+          </Field>
+          <Field label="VAT rate (%)">
+            <Input type="number" step="0.1" value={form.vat_rate} onChange={(e) => update("vat_rate", e.target.value)} />
+          </Field>
+          <Field label="Unit">
+            <Select value={form.unit} onChange={(e) => update("unit", e.target.value)}>
+              {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+            </Select>
+          </Field>
+          <Field label="Income account (RGS)" className="col-span-2">
+            <Select value={form.income_account} onChange={(e) => update("income_account", e.target.value)}>
+              <option value="">(none)</option>
+              {accounts.map((a) => (
+                <option key={a.rgs_code} value={a.rgs_code}>{a.rgs_code} — {a.omskort}</option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+        {error && <p className="mt-3 text-sm text-danger">{error}</p>}
+      </ModalBody>
+      <ModalFooter>
+        <Button variant="ghost" onClick={onCancel}>Cancel</Button>
+        <Button type="submit" variant="primary" disabled={saving}>
           {saving ? "Saving…" : initial ? "Save changes" : "Create"}
-        </button>
-        <button type="button" onClick={onCancel} className="px-3 py-1.5 rounded-lg border border-gray-200 text-sm text-gray-600 hover:bg-gray-50">
-          Cancel
-        </button>
-      </div>
+        </Button>
+      </ModalFooter>
     </form>
   );
 }
@@ -248,13 +257,3 @@ function formatMoney(cents: number, currency: string): string {
   return new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(cents / 100);
 }
 
-const inputCls = "w-full px-2 py-1.5 rounded-md border border-gray-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-black";
-
-function Field({ label, full, children }: { label: string; full?: boolean; children: React.ReactNode }) {
-  return (
-    <label className={`text-xs text-gray-500 ${full ? "col-span-2" : ""}`}>
-      <span className="block mb-1">{label}</span>
-      {children}
-    </label>
-  );
-}

@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react";
+import { Plus, Trash } from "@phosphor-icons/react";
 import { ConfirmButton } from "../notice";
 import { refused } from "../refusal";
 import { Link, navigate } from "../router";
+import {
+  Badge, Button, Callout, Chip, Empty, Field, Input, Modal, ModalBody, ModalFooter, Select, SkeletonRows, Toolbar,
+  tdClass, thClass, type Tone,
+} from "../ui";
 
 type InvoiceStatus = "draft" | "issued" | "sent" | "paid" | "cancelled";
 type InvoiceType = "invoice" | "credit_note" | "quote";
@@ -29,17 +34,33 @@ interface Party {
   currency: string;
 }
 
-const STATUS_TONE: Record<InvoiceStatus, string> = {
-  draft: "bg-gray-100 text-gray-600",
-  issued: "bg-blue-50 text-blue-700",
-  sent: "bg-indigo-50 text-indigo-700",
-  paid: "bg-emerald-50 text-emerald-700",
-  cancelled: "bg-red-50 text-red-700",
+export const STATUS_TONE: Record<InvoiceStatus, Tone> = {
+  draft: "neutral",
+  issued: "info",
+  sent: "info",
+  paid: "success",
+  cancelled: "danger",
+};
+
+export const STATUS_LABEL: Record<InvoiceStatus, string> = {
+  draft: "Draft",
+  issued: "Issued",
+  sent: "Sent",
+  paid: "Paid",
+  cancelled: "Cancelled",
+};
+
+export const TYPE_LABEL: Record<InvoiceType, string> = {
+  invoice: "Invoice",
+  credit_note: "Credit note",
+  quote: "Quote",
 };
 
 export function InvoicesPage() {
   const [invoices, setInvoices] = useState<InvoiceRow[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [parties, setParties] = useState<Party[]>([]);
+  const [partiesLoaded, setPartiesLoaded] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [statusFilter, setStatusFilter] = useState<InvoiceStatus | "">("");
   const [typeFilter, setTypeFilter] = useState<InvoiceType | "">("");
@@ -50,11 +71,13 @@ export function InvoicesPage() {
     if (typeFilter) params.set("type", typeFilter);
     const res = await fetch(`/api/invoices?${params}`);
     setInvoices(await res.json());
+    setLoaded(true);
   }
 
   async function loadParties() {
     const res = await fetch("/api/parties?kind=customer");
     setParties(await res.json());
+    setPartiesLoaded(true);
   }
 
   useEffect(() => { loadParties(); }, []);
@@ -80,104 +103,129 @@ export function InvoicesPage() {
     load();
   }
 
-  return (
-    <div>
-      <div className="flex items-baseline justify-between mb-1">
-        <h2 className="text-xl font-semibold">Invoices</h2>
-        <span className="text-xs text-gray-400">{invoices.length} {invoices.length === 1 ? "invoice" : "invoices"}</span>
-      </div>
-      <p className="text-sm text-gray-500 mb-6">Drafts, issued, paid. Editor lands next round; this is the list view.</p>
+  const filtered = statusFilter !== "" || typeFilter !== "";
+  const noCustomers = partiesLoaded && parties.length === 0;
 
-      <div className="flex gap-2 mb-4 flex-wrap">
-        <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as InvoiceType | "")} className={selectCls}>
+  return (
+    <>
+      <Toolbar
+        title="Invoices"
+        subtitle={loaded ? <span className="data">{invoices.length} {invoices.length === 1 ? "invoice" : "invoices"}</span> : null}
+      >
+        <Select view aria-label="Type" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as InvoiceType | "")}>
           <option value="">All types</option>
           <option value="invoice">Invoice</option>
           <option value="credit_note">Credit note</option>
           <option value="quote">Quote</option>
-        </select>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as InvoiceStatus | "")} className={selectCls}>
+        </Select>
+        <Select view aria-label="Status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as InvoiceStatus | "")}>
           <option value="">All statuses</option>
           <option value="draft">Draft</option>
           <option value="issued">Issued</option>
           <option value="sent">Sent</option>
           <option value="paid">Paid</option>
           <option value="cancelled">Cancelled</option>
-        </select>
-        <button
-          onClick={() => setShowNew(!showNew)}
-          disabled={parties.length === 0}
-          className="ml-auto px-3 py-1.5 rounded-lg bg-black text-white text-sm font-medium hover:bg-gray-800 disabled:opacity-50"
-          title={parties.length === 0 ? "Add a customer first" : ""}
-        >
-          {showNew ? "Cancel" : "Create draft"}
-        </button>
-      </div>
+        </Select>
+        <Button variant="primary" onClick={() => setShowNew(true)} disabled={parties.length === 0}>
+          <Plus size={16} />
+          Create draft
+        </Button>
+      </Toolbar>
 
-      {showNew && (
+      <Modal open={showNew} onClose={() => setShowNew(false)} title="Create draft invoice">
         <NewDraftForm
           parties={parties}
           onCancel={() => setShowNew(false)}
           onCreated={() => { setShowNew(false); load(); }}
         />
-      )}
+      </Modal>
 
-      {parties.length === 0 && (
-        <div className="text-center py-8 mb-4 border border-dashed border-amber-200 bg-amber-50/50 rounded-lg">
-          <p className="text-sm text-amber-800">
-            No customers yet. <Link to="/customers" className="underline">Add one</Link> before creating an invoice.
-          </p>
+      {noCustomers && (
+        <div className="px-6 pt-4">
+          <Callout>
+            No customers yet. <Link to="/customers" className="link">Add one</Link> before creating an invoice.
+          </Callout>
         </div>
       )}
 
-      {invoices.length === 0 ? (
-        <div className="text-center py-12 border border-dashed border-gray-200 rounded-lg">
-          <p className="text-sm text-gray-500">No invoices yet.</p>
-        </div>
+      {loaded && invoices.length === 0 ? (
+        filtered ? (
+          <Empty
+            title="No invoices match these filters"
+            hint={[typeFilter && TYPE_LABEL[typeFilter], statusFilter && STATUS_LABEL[statusFilter]].filter(Boolean).join(" · ")}
+            action={<Button onClick={() => { setStatusFilter(""); setTypeFilter(""); }}>Clear filters</Button>}
+          />
+        ) : (
+          <Empty
+            title="No invoices yet"
+            hint="A draft takes its lines, then gets its number when you issue it."
+            action={parties.length > 0 ? <Button variant="primary" onClick={() => setShowNew(true)}><Plus size={16} />Create draft</Button> : null}
+          />
+        )
       ) : (
-        <ul className="divide-y divide-gray-100 border border-gray-100 rounded-lg overflow-hidden">
-          {invoices.map((inv) => (
-            <li key={inv.id} className="px-4 py-3 hover:bg-gray-50 flex items-center gap-3">
-              <span className={`text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded ${STATUS_TONE[inv.status]}`}>
-                {inv.status}
-              </span>
-              <Link to={`/invoices/${inv.id}`} className="font-mono text-xs text-gray-500 w-32 truncate hover:text-gray-900">
-                {inv.number ?? <span className="italic text-gray-300">draft #{inv.id}</span>}
-              </Link>
-              <Link to={`/invoices/${inv.id}`} className="flex-1 min-w-0 hover:no-underline">
-                <div className="text-sm text-gray-800 truncate">
-                  {inv.party_name}
-                  <span className="text-gray-400 ml-1">· {inv.party_country}</span>
-                </div>
-                <div className="text-xs text-gray-500 mt-0.5 flex flex-wrap gap-x-3">
-                  {inv.type !== "invoice" && <span className="capitalize">{inv.type.replace("_", " ")}</span>}
-                  {inv.issue_date && <span>Issued {inv.issue_date}</span>}
-                  {inv.reference && <span>Ref {inv.reference}</span>}
-                  {inv.reverse_charge ? <span className="text-amber-700">Reverse charge</span> : null}
-                </div>
-              </Link>
-              <div className="text-sm font-mono text-gray-700">
-                {formatMoney(inv.total_cents, inv.currency)}
-              </div>
-              <div className="flex items-center gap-1">
-                {inv.status === "draft" && (
-                  <button onClick={() => issue(inv.id)} className="text-xs text-blue-600 hover:underline px-2 py-1">
-                    Issue
-                  </button>
-                )}
-                {inv.status === "issued" && (
-                  <button onClick={() => setStatus(inv.id, "paid")} className="text-xs text-emerald-700 hover:underline px-2 py-1">
-                    Mark paid
-                  </button>
-                )}
-                {inv.status === "draft" && (
-                  <ConfirmButton prompt="Delete this draft and its lines?" onConfirm={() => remove(inv.id)} className="text-gray-300 hover:text-red-600 text-lg leading-none px-1" title="Delete draft">×</ConfirmButton>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[46rem] border-collapse">
+            <thead>
+              <tr className="border-b border-border">
+                <th className={thClass}>Number</th>
+                <th className={thClass}>Customer</th>
+                <th className={thClass}>Status</th>
+                <th className={thClass}>Issued</th>
+                <th className={thClass}>Reference</th>
+                <th className={`${thClass} text-right`}>Total</th>
+                <th className={thClass}><span className="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {!loaded ? <SkeletonRows columns={7} rows={3} /> : invoices.map((inv) => (
+                <tr key={inv.id} className="border-b border-rule transition-colors hover:bg-sunken">
+                  <td className={`${tdClass} whitespace-nowrap`}>
+                    <Link to={`/invoices/${inv.id}`} className="data font-medium hover:underline">
+                      {inv.number ?? <span className="font-normal text-muted">Draft #{inv.id}</span>}
+                    </Link>
+                  </td>
+                  <td className={tdClass}>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Link to={`/invoices/${inv.id}`} className="truncate hover:underline">{inv.party_name}</Link>
+                      <span className="shrink-0 text-muted">{inv.party_country}</span>
+                      {inv.type !== "invoice" && <Chip>{TYPE_LABEL[inv.type]}</Chip>}
+                      {inv.reverse_charge ? <Chip>Reverse charge</Chip> : null}
+                    </span>
+                  </td>
+                  <td className={tdClass}><Badge tone={STATUS_TONE[inv.status]}>{STATUS_LABEL[inv.status]}</Badge></td>
+                  <td className={`${tdClass} data whitespace-nowrap text-muted`}>{inv.issue_date ?? ""}</td>
+                  <td className={`${tdClass} whitespace-nowrap text-muted`}>{inv.reference ?? ""}</td>
+                  <td className={`${tdClass} data whitespace-nowrap text-right font-medium`}>
+                    {formatMoney(inv.total_cents, inv.currency)}
+                  </td>
+                  <td className={tdClass}>
+                    <span className="flex items-center justify-end gap-1">
+                      {inv.status === "draft" && (
+                        <Button size="sm" onClick={() => issue(inv.id)}>Issue</Button>
+                      )}
+                      {inv.status === "issued" && (
+                        <Button size="sm" onClick={() => setStatus(inv.id, "paid")}>Mark paid</Button>
+                      )}
+                      {inv.status === "draft" && (
+                        <ConfirmButton
+                          prompt={`Delete draft #${inv.id}?`}
+                          detail={`This deletes the draft to ${inv.party_name} and its lines.`}
+                          onConfirm={() => remove(inv.id)}
+                          size="sm"
+                          title="Delete draft"
+                        >
+                          <Trash size={14} />
+                        </ConfirmButton>
+                      )}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -221,37 +269,34 @@ function NewDraftForm({
   }
 
   return (
-    <form onSubmit={submit} className="border border-gray-200 rounded-lg p-4 mb-4 bg-gray-50/50">
-      <div className="grid grid-cols-2 gap-3">
-        <label className="text-xs text-gray-500 col-span-2">
-          <span className="block mb-1">Customer</span>
-          <select value={partyId} onChange={(e) => setPartyId(e.target.value)} className={selectCls}>
-            {parties.map((p) => (
-              <option key={p.id} value={p.id}>{p.name} · {p.country}</option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs text-gray-500">
-          <span className="block mb-1">Type</span>
-          <select value={type} onChange={(e) => setType(e.target.value as InvoiceType)} className={selectCls}>
-            <option value="invoice">Invoice</option>
-            <option value="credit_note">Credit note</option>
-            <option value="quote">Quote</option>
-          </select>
-        </label>
-        <label className="text-xs text-gray-500">
-          <span className="block mb-1">Reference (optional)</span>
-          <input value={reference} onChange={(e) => setReference(e.target.value)} className={selectCls} placeholder="PO-1234" />
-        </label>
-      </div>
-      <div className="flex gap-2 mt-4">
-        <button type="submit" disabled={saving} className="px-3 py-1.5 rounded-lg bg-black text-white text-sm font-medium hover:bg-gray-800 disabled:opacity-50">
+    <form onSubmit={submit}>
+      <ModalBody>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Customer" className="col-span-2">
+            <Select autoFocus value={partyId} onChange={(e) => setPartyId(e.target.value)}>
+              {parties.map((p) => (
+                <option key={p.id} value={p.id}>{p.name} · {p.country}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Type">
+            <Select value={type} onChange={(e) => setType(e.target.value as InvoiceType)}>
+              <option value="invoice">Invoice</option>
+              <option value="credit_note">Credit note</option>
+              <option value="quote">Quote</option>
+            </Select>
+          </Field>
+          <Field label="Reference (optional)">
+            <Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="PO-1234" />
+          </Field>
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        <Button variant="ghost" onClick={onCancel}>Cancel</Button>
+        <Button type="submit" variant="primary" disabled={saving}>
           {saving ? "Creating…" : "Create draft"}
-        </button>
-        <button type="button" onClick={onCancel} className="px-3 py-1.5 rounded-lg border border-gray-200 text-sm text-gray-600 hover:bg-gray-50">
-          Cancel
-        </button>
-      </div>
+        </Button>
+      </ModalFooter>
     </form>
   );
 }
@@ -260,4 +305,3 @@ function formatMoney(cents: number, currency: string): string {
   return new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(cents / 100);
 }
 
-const selectCls = "px-2 py-1.5 rounded-md border border-gray-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-black";

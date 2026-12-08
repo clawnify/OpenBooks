@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { X } from "@phosphor-icons/react";
+import { Button, Modal, ModalFooter } from "./ui";
 
 /**
  * In-page messages.
@@ -22,44 +24,58 @@ export function Notice() {
   }, []);
   if (!message) return null;
   return (
-    <div role="status" className="mb-6 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+    <div
+      role="status"
+      className="fixed bottom-4 left-1/2 z-40 flex w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 items-start gap-2 rounded-md bg-surface py-2 pl-3 pr-2 text-sm shadow-float"
+      style={{ marginBottom: "env(safe-area-inset-bottom)" }}
+    >
+      <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-warning-solid" />
       <p className="flex-1">{message}</p>
-      <button onClick={() => setMessage(null)} className="text-amber-700 hover:text-amber-900" aria-label="Dismiss">×</button>
+      <Button variant="ghost" size="sm" title="Dismiss" onClick={() => setMessage(null)}>
+        <X size={14} />
+      </Button>
     </div>
   );
 }
 
-/** A destructive button that asks for confirmation inline before acting. */
+/**
+ * A destructive button that confirms in a dialog naming the object and what is
+ * lost, before acting.
+ */
 export function ConfirmButton({
   prompt,
+  detail,
   confirmLabel = "Delete",
   onConfirm,
-  className,
+  variant = "ghost",
+  size = "md",
   title,
   disabled,
   children,
 }: {
   prompt: string;
+  detail?: string;
   confirmLabel?: string;
   onConfirm: () => void;
-  className?: string;
+  variant?: "secondary" | "ghost" | "danger";
+  size?: "md" | "sm";
+  /** For an icon-only trigger: its accessible name, shown as a tooltip. */
   title?: string;
   disabled?: boolean;
   children: React.ReactNode;
 }) {
   const [asking, setAsking] = useState(false);
-  if (asking) {
-    return (
-      <span role="group" aria-label={prompt} className="inline-flex items-center gap-2 text-xs">
-        <span className="text-gray-600">{prompt}</span>
-        <button onClick={() => { setAsking(false); onConfirm(); }} className="font-medium text-red-600 hover:underline">{confirmLabel}</button>
-        <button onClick={() => setAsking(false)} className="text-gray-500 hover:underline">Cancel</button>
-      </span>
-    );
-  }
   return (
-    <button onClick={() => setAsking(true)} className={className} title={title} disabled={disabled}>
-      {children}
-    </button>
+    <>
+      <Button variant={variant} size={size} title={title} disabled={disabled} onClick={() => setAsking(true)}>
+        {children}
+      </Button>
+      <Modal open={asking} onClose={() => setAsking(false)} title={prompt} description={detail}>
+        <ModalFooter>
+          <Button variant="ghost" onClick={() => setAsking(false)}>Cancel</Button>
+          <Button variant="danger" onClick={() => { setAsking(false); onConfirm(); }}>{confirmLabel}</Button>
+        </ModalFooter>
+      </Modal>
+    </>
   );
 }
