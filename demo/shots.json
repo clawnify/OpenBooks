@@ -1,0 +1,39 @@
+{
+  "shots": [
+    {
+      "name": "invoices",
+      "caption": "Every invoice with its status, customer and total: drafts, sent and paid.",
+      "steps": [{ "click": { "text": "Invoices", "selector": "nav a" } }]
+    },
+    {
+      "name": "reverse-charge-invoice",
+      "caption": "An invoice to a Belgian business with a VAT number: reverse charged, so it carries no VAT.",
+      "steps": [
+        { "click": { "text": "Invoices", "selector": "nav a" } },
+        { "click": { "text": "Atelier Verde", "selector": "a" } }
+      ]
+    },
+    {
+      "name": "journal",
+      "caption": "The double-entry journal, posted from issued invoices, with a trial balance that balances.",
+      "steps": [{ "click": { "text": "Journal", "selector": "nav a" } }]
+    },
+    {
+      "name": "reports",
+      "caption": "Profit and loss and a balance sheet, both read from the posted journal entries.",
+      "steps": [{ "click": { "text": "Reports", "selector": "nav a" } }]
+    },
+    {
+      "name": "issue-invoice-video",
+      "caption": "Issue a draft invoice: it gets its number, and its entry is posted to the journal.",
+      "alt": "A recording: the cursor opens the invoice list, opens the draft invoice to Kestrel Logistics, clicks Issue invoice so it gets an invoice number, then opens the journal, where the new invoice's entry is at the top.",
+      "video": true,
+      "steps": [
+        { "click": { "text": "Invoices", "selector": "nav a" }, "seconds": 2 },
+        { "click": { "text": "Kestrel Logistics", "selector": "a" }, "seconds": 4 },
+        { "click": { "text": "Issue invoice", "selector": "button" }, "seconds": 3.5 },
+        { "click": { "text": "Journal", "selector": "nav a" }, "seconds": 4 }
+      ]
+    }
+  ]
+}
