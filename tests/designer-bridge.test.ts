@@ -119,7 +119,22 @@ test("OpenBooks discovers invoice-design app, opens designer, renders via proxy,
     assert.equal(customPreview.status, 200);
     assert.match(await customPreview.text(), /CUSTOM OPENINVOICE RENDER:design-abc-123/);
 
-    // 5. Workspace default template applies automatically to a brand-new invoice
+    // 5. Reject linking an arbitrary non-designer sibling app id
+    const badDefRes = await app.request(
+      "https://books.example/api/invoice-designer/default",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          designerAppId: "self-id",
+          designId: "workspace-default-tpl",
+        }),
+      },
+      env as any,
+    );
+    assert.equal(badDefRes.status, 400);
+
+    // 6. Workspace default template applies automatically to a brand-new invoice
     const setDefRes = await app.request(
       "https://books.example/api/invoice-designer/default",
       {
@@ -127,7 +142,6 @@ test("OpenBooks discovers invoice-design app, opens designer, renders via proxy,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           designerAppId: "designer-uuid-1",
-          designerSlug: "invoice-designer",
           designId: "workspace-default-tpl",
         }),
       },

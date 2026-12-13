@@ -13,6 +13,28 @@ import type { Invoice, InvoiceLine } from "./domain/invoices";
 import type { Party } from "./domain/parties";
 
 export const CAPABILITY = "invoice-design";
+export const DESIGN_ID_RE = /^[A-Za-z0-9_-]{4,120}$/;
+
+export function isValidDesignId(id: string | undefined | null): id is string {
+  return typeof id === "string" && DESIGN_ID_RE.test(id);
+}
+
+/** Verify that a caller-supplied app id is a live invoice-design app in this workspace. */
+export async function resolveInvoiceDesignerById(
+  env: DesignerEnv,
+  selfOrigin: string,
+  appId: string,
+): Promise<DesignerAppInfo | null> {
+  const all = await listDirectory(env);
+  const match = all.find(
+    (a) =>
+      a.id === appId &&
+      a.url !== selfOrigin &&
+      Array.isArray(a.provides) &&
+      a.provides.includes(CAPABILITY),
+  );
+  return match ? { id: match.id, slug: match.slug, name: match.name } : null;
+}
 
 export interface DesignerEnv {
   CLAWNIFY_TOKEN?: string;

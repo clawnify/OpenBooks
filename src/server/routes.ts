@@ -35,8 +35,10 @@ import {
   getDefaultDesignLink,
   getEffectiveDesignLink,
   getInvoiceDesignLink,
+  isValidDesignId,
   mapOpenBooksToDesignerPayload,
   renderWithDesigner,
+  resolveInvoiceDesignerById,
   saveDefaultDesignLink,
   saveInvoiceDesignLink,
   type DesignerEnv,
@@ -412,13 +414,17 @@ api.get("/api/invoice-designer", async (c) => {
 api.put("/api/invoice-designer/default", async (c) => {
   const body = (await c.req.json()) as {
     designerAppId?: string;
-    designerSlug?: string;
     designId?: string;
   };
-  if (!body.designerAppId || !body.designerSlug || !body.designId) {
-    return c.json({ error: "designerAppId, designerSlug, and designId are required" }, 400);
+  if (!body.designerAppId || !isValidDesignId(body.designId)) {
+    return c.json({ error: "Valid designerAppId and designId are required" }, 400);
   }
-  await saveDefaultDesignLink(body.designerAppId, body.designerSlug, body.designId);
+  const selfOrigin = new URL(c.req.url).origin;
+  const verified = await resolveInvoiceDesignerById(c.env as DesignerEnv, selfOrigin, body.designerAppId);
+  if (!verified) {
+    return c.json({ error: "Specified app is not an installed invoice-design app in this workspace" }, 400);
+  }
+  await saveDefaultDesignLink(verified.id, verified.slug, body.designId);
   return c.json({ ok: true });
 });
 
@@ -461,18 +467,24 @@ api.post("/api/invoices/:id/open-designer", async (c) => {
 
 api.post("/api/invoices/:id/design", async (c) => {
   const id = Number(c.req.param("id"));
+  const inv = await getInvoice(id);
+  if (!inv) return c.json({ error: "Invoice not found" }, 404);
   const body = (await c.req.json()) as {
     designerAppId?: string;
-    designerSlug?: string;
     designId?: string;
     setAsDefault?: boolean;
   };
-  if (!body.designerAppId || !body.designerSlug || !body.designId) {
-    return c.json({ error: "designerAppId, designerSlug, and designId are required" }, 400);
+  if (!body.designerAppId || !isValidDesignId(body.designId)) {
+    return c.json({ error: "Valid designerAppId and designId are required" }, 400);
   }
-  await saveInvoiceDesignLink(id, body.designerAppId, body.designerSlug, body.designId);
+  const selfOrigin = new URL(c.req.url).origin;
+  const verified = await resolveInvoiceDesignerById(c.env as DesignerEnv, selfOrigin, body.designerAppId);
+  if (!verified) {
+    return c.json({ error: "Specified app is not an installed invoice-design app in this workspace" }, 400);
+  }
+  await saveInvoiceDesignLink(id, verified.id, verified.slug, body.designId);
   if (body.setAsDefault) {
-    await saveDefaultDesignLink(body.designerAppId, body.designerSlug, body.designId);
+    await saveDefaultDesignLink(verified.id, verified.slug, body.designId);
   }
   return c.json({ ok: true });
 });
