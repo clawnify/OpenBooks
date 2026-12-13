@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { CaretRight, DownloadSimple, Eye, Plus, Trash, X } from "@phosphor-icons/react";
+import { openInDashboard } from "@clawnify/app/client";
+import { CaretRight, DownloadSimple, Eye, Palette, Plus, Trash, X } from "@phosphor-icons/react";
 import { ConfirmButton, notify } from "../notice";
 import { refused } from "../refusal";
 import { Link, navigate } from "../router";
@@ -82,6 +83,8 @@ export function InvoiceEditorPage({ id }: { id: number }) {
   const [company, setCompany] = useState<Company | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [designer, setDesigner] = useState<{ id: string; slug: string; name: string } | null>(null);
+  const [openingDesigner, setOpeningDesigner] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function reload() {
@@ -101,6 +104,40 @@ export function InvoiceEditorPage({ id }: { id: number }) {
     fetch("/api/company").then((r) => r.json()).then(setCompany);
     fetch("/api/products?active=true").then((r) => r.json()).then(setProducts);
     fetch("/api/accounts").then((r) => r.json()).then((a: Account[]) => setAccounts(a.filter((x) => x.bw === "W")));
+    fetch("/api/invoice-designer")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: {
+        designer: { id: string; slug: string; name: string } | null;
+        defaultDesign?: { designId: string } | null;
+      } | null) => {
+        const found = d?.designer ?? null;
+        setDesigner(found);
+        const sp = new URLSearchParams(window.location.search);
+        const returnedDesignId = sp.get("invoice_design_id");
+        if (returnedDesignId && found) {
+          const setAsDefault = !d?.defaultDesign;
+          void fetch(`/api/invoices/${id}/design`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              designerAppId: found.id,
+              designerSlug: found.slug,
+              designId: returnedDesignId,
+              setAsDefault,
+            }),
+          }).then(() => {
+            notify(
+              setAsDefault
+                ? "Invoice design saved as default template for future invoices."
+                : "Invoice design linked.",
+            );
+            sp.delete("invoice_design_id");
+            const qs = sp.toString();
+            window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
+          });
+        }
+      })
+      .catch(() => {});
   }, [id]);
 
   if (error) return (
@@ -227,6 +264,38 @@ export function InvoiceEditorPage({ id }: { id: number }) {
             <DownloadSimple size={16} />
             Download PDF
           </a>
+          {designer && (
+            <Button
+              disabled={openingDesigner}
+              onClick={async () => {
+                setOpeningDesigner(true);
+                try {
+                  const res = await fetch(`/api/invoices/${invoice.id}/open-designer`, { method: "POST" });
+                  if (!res.ok) {
+                    notify("Could not open invoice designer.");
+                    return;
+                  }
+                  const data = (await res.json()) as {
+                    slug: string;
+                    designId: string | null;
+                    selfSlug: string | null;
+                  };
+                  const qs = new URLSearchParams({
+                    invoice_id: String(invoice.id),
+                    return_path: `/invoices/${invoice.id}`,
+                  });
+                  if (data.selfSlug) qs.set("origin", data.selfSlug);
+                  if (data.designId) qs.set("design", data.designId);
+                  openInDashboard({ kind: "app", slug: data.slug, path: `/?${qs.toString()}` });
+                } finally {
+                  setOpeningDesigner(false);
+                }
+              }}
+            >
+              <Palette size={16} />
+              {openingDesigner ? "Opening…" : "Customize design"}
+            </Button>
+          )}
           {invoice.type !== "quote" && (
             <Tooltip label="Peppol BIS Billing 3.0 UBL XML">
               <a href={`/api/invoices/${invoice.id}/ubl`} className={buttonClass()}>
