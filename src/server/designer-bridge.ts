@@ -195,6 +195,9 @@ export async function renderWithDesigner(
   }
 }
 
+/** Sentinel invoice_id in invoice_design_links for the workspace-wide default template. */
+export const DEFAULT_TEMPLATE_INVOICE_ID = 0;
+
 export async function getInvoiceDesignLink(invoiceId: number): Promise<InvoiceDesignLink | null> {
   const row = await get<{
     designer_app_id: string;
@@ -213,6 +216,17 @@ export async function getInvoiceDesignLink(invoiceId: number): Promise<InvoiceDe
     : null;
 }
 
+export async function getDefaultDesignLink(): Promise<InvoiceDesignLink | null> {
+  return getInvoiceDesignLink(DEFAULT_TEMPLATE_INVOICE_ID);
+}
+
+/** Per-invoice override wins; otherwise fall back to the workspace default template. */
+export async function getEffectiveDesignLink(invoiceId: number): Promise<InvoiceDesignLink | null> {
+  const specific = await getInvoiceDesignLink(invoiceId);
+  if (specific) return specific;
+  return getDefaultDesignLink();
+}
+
 export async function saveInvoiceDesignLink(
   invoiceId: number,
   designerAppId: string,
@@ -229,4 +243,16 @@ export async function saveInvoiceDesignLink(
        updated_at = datetime('now')`,
     [invoiceId, designerAppId, designerSlug, designId],
   );
+}
+
+export async function saveDefaultDesignLink(
+  designerAppId: string,
+  designerSlug: string,
+  designId: string,
+): Promise<void> {
+  await saveInvoiceDesignLink(DEFAULT_TEMPLATE_INVOICE_ID, designerAppId, designerSlug, designId);
+}
+
+export async function clearDefaultDesignLink(): Promise<void> {
+  await run(`DELETE FROM invoice_design_links WHERE invoice_id = ?`, [DEFAULT_TEMPLATE_INVOICE_ID]);
 }

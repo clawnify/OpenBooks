@@ -106,12 +106,16 @@ export function InvoiceEditorPage({ id }: { id: number }) {
     fetch("/api/accounts").then((r) => r.json()).then((a: Account[]) => setAccounts(a.filter((x) => x.bw === "W")));
     fetch("/api/invoice-designer")
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { designer: { id: string; slug: string; name: string } | null } | null) => {
+      .then((d: {
+        designer: { id: string; slug: string; name: string } | null;
+        defaultDesign?: { designId: string } | null;
+      } | null) => {
         const found = d?.designer ?? null;
         setDesigner(found);
         const sp = new URLSearchParams(window.location.search);
         const returnedDesignId = sp.get("invoice_design_id");
         if (returnedDesignId && found) {
+          const setAsDefault = !d?.defaultDesign;
           void fetch(`/api/invoices/${id}/design`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -119,9 +123,14 @@ export function InvoiceEditorPage({ id }: { id: number }) {
               designerAppId: found.id,
               designerSlug: found.slug,
               designId: returnedDesignId,
+              setAsDefault,
             }),
           }).then(() => {
-            notify("Invoice design linked.");
+            notify(
+              setAsDefault
+                ? "Invoice design saved as default template for future invoices."
+                : "Invoice design linked.",
+            );
             sp.delete("invoice_design_id");
             const qs = sp.toString();
             window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);

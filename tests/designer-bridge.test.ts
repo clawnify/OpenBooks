@@ -60,8 +60,9 @@ test("OpenBooks discovers invoice-design app, opens designer, renders via proxy,
 
     if (url === "https://provision.test/v1/apps/designer-uuid-1/proxy/api/render/html" && method === "POST") {
       if (proxyShouldFail) return new Response("offline", { status: 503 });
+      const parsed = body ? (JSON.parse(body) as { designId?: string }) : {};
       return new Response(
-        JSON.stringify({ html: "<!DOCTYPE html><html><body>CUSTOM OPENINVOICE RENDER</body></html>" }),
+        JSON.stringify({ html: `<!DOCTYPE html><html><body>CUSTOM OPENINVOICE RENDER:${parsed.designId ?? "none"}</body></html>` }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
@@ -93,6 +94,7 @@ test("OpenBooks discovers invoice-design app, opens designer, renders via proxy,
     assert.deepEqual(await discRes.json(), {
       designer: { id: "designer-uuid-1", slug: "invoice-designer", name: "Invoice Designer" },
       selfSlug: "accounting",
+      defaultDesign: null,
     });
 
     // 2. Preview before linking uses built-in OpenBooks HTML
@@ -115,11 +117,40 @@ test("OpenBooks discovers invoice-design app, opens designer, renders via proxy,
     // 4. Preview now renders via OpenInvoice proxy
     const customPreview = await app.request(`https://books.example/api/invoices/${inv.id}/preview`, {}, env as any);
     assert.equal(customPreview.status, 200);
-    assert.match(await customPreview.text(), /CUSTOM OPENINVOICE RENDER/);
+    assert.match(await customPreview.text(), /CUSTOM OPENINVOICE RENDER:design-abc-123/);
 
-    // 5. Fallback to built-in renderInvoiceHTML if designer is unreachable
+    // 5. Workspace default template applies automatically to a brand-new invoice
+    const setDefRes = await app.request(
+      "https://books.example/api/invoice-designer/default",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          designerAppId: "designer-uuid-1",
+          designerSlug: "invoice-designer",
+          designId: "workspace-default-tpl",
+        }),
+      },
+      env as any,
+    );
+    assert.equal(setDefRes.status, 200);
+
+    const inv2Res = await app.request(
+      "https://books.example/api/invoices",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ party_id: party.id, currency: "EUR" }) },
+      env as any,
+    );
+    const inv2 = (await inv2Res.json()) as { id: number };
+    const inv2Preview = await app.request(`https://books.example/api/invoices/${inv2.id}/preview`, {}, env as any);
+    assert.match(await inv2Preview.text(), /CUSTOM OPENINVOICE RENDER:workspace-default-tpl/);
+
+    // Per-invoice override still wins over workspace default
+    const inv1Preview = await app.request(`https://books.example/api/invoices/${inv.id}/preview`, {}, env as any);
+    assert.match(await inv1Preview.text(), /CUSTOM OPENINVOICE RENDER:design-abc-123/);
+
+    // 6. Fallback to built-in renderInvoiceHTML if designer is unreachable
     proxyShouldFail = true;
-    const fallbackPreview = await app.request(`https://books.example/api/invoices/${inv.id}/preview`, {}, env as any);
+    const fallbackPreview = await app.request(`https://books.example/api/invoices/${inv2.id}/preview`, {}, env as any);
     assert.equal(fallbackPreview.status, 200);
     const fallbackHtml = await fallbackPreview.text();
     assert.match(fallbackHtml, /Skale Inc\./);
