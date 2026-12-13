@@ -499,3 +499,11 @@ WHEN EXISTS (SELECT 1 FROM invoices WHERE id = OLD.invoice_id AND status <> 'dra
 BEGIN
   SELECT RAISE(ABORT, 'ledger:frozen-invoice');
 END;
+
+CREATE TABLE IF NOT EXISTS invoice_design_links (
+  invoice_id INTEGER PRIMARY KEY,
+  designer_app_id TEXT NOT NULL,
+  designer_slug TEXT NOT NULL,
+  design_id TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

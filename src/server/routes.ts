@@ -28,6 +28,15 @@ import { COUNTRY_VAT, computeVat, EU_MEMBER_STATES } from "./domain/vat";
 import { renderInvoiceHTML } from "./exports/invoice-html";
 import { PdfRenderError, renderPDF, type PdfEnv } from "./exports/pdf";
 import { renderInvoiceUBL } from "./exports/ubl";
+import {
+  createDesignInDesigner,
+  discoverInvoiceDesigner,
+  getInvoiceDesignLink,
+  mapOpenBooksToDesignerPayload,
+  renderWithDesigner,
+  saveInvoiceDesignLink,
+  type DesignerEnv,
+} from "./designer-bridge";
 
 const api = new Hono();
 
@@ -175,6 +184,16 @@ api.get("/api/invoices/:id/preview", async (c) => {
     getCompany(),
   ]);
   if (!party) return c.text("Party not found", 404);
+  const link = await getInvoiceDesignLink(inv.id);
+  if (link) {
+    const customHtml = await renderWithDesigner(
+      c.env as DesignerEnv,
+      link.designerAppId,
+      link.designId,
+      mapOpenBooksToDesignerPayload(company, party, inv, lines),
+    );
+    if (customHtml) return c.html(customHtml);
+  }
   const html = renderInvoiceHTML({ company, party, invoice: inv, lines });
   return c.html(html);
 });
@@ -210,13 +229,25 @@ api.get("/api/invoices/:id/pdf", async (c) => {
     getCompany(),
   ]);
   if (!party) return c.text("Party not found", 404);
-  const html = renderInvoiceHTML({ company, party, invoice: inv, lines });
+  const link = await getInvoiceDesignLink(inv.id);
+  let customHtml: string | null = null;
+  if (link) {
+    customHtml = await renderWithDesigner(
+      c.env as DesignerEnv,
+      link.designerAppId,
+      link.designId,
+      mapOpenBooksToDesignerPayload(company, party, inv, lines),
+    );
+  }
+  const html = customHtml ?? renderInvoiceHTML({ company, party, invoice: inv, lines });
 
   try {
     const pdf = await renderPDF(c.env as PdfEnv, {
       html,
       format: "A4",
-      margin: { top: "20mm", right: "15mm", bottom: "20mm", left: "15mm" },
+      margin: customHtml
+        ? { top: "0", right: "0", bottom: "0", left: "0" }
+        : { top: "20mm", right: "15mm", bottom: "20mm", left: "15mm" },
       print_background: true,
     });
     const filename = (inv.number ?? `invoice-${inv.id}`).replace(/[^A-Za-z0-9_.-]/g, "_") + ".pdf";
@@ -363,6 +394,58 @@ api.get("/api/vat/compute", (c) => {
   const buyerHasVatId = c.req.query("buyer_vat") === "1" || c.req.query("buyer_vat") === "true";
   const lineRate = Number(c.req.query("rate") || COUNTRY_VAT[sellerCountry]?.standard || 21);
   return c.json(computeVat({ sellerCountry, buyerCountry, buyerHasVatId, lineRate }));
+});
+
+api.get("/api/invoice-designer", async (c) => {
+  const selfOrigin = new URL(c.req.url).origin;
+  const info = await discoverInvoiceDesigner(c.env as DesignerEnv, selfOrigin);
+  return c.json(info);
+});
+
+api.post("/api/invoices/:id/open-designer", async (c) => {
+  const inv = await getInvoice(Number(c.req.param("id")));
+  if (!inv) return c.json({ error: "Invoice not found" }, 404);
+  const selfOrigin = new URL(c.req.url).origin;
+  const { designer, selfSlug } = await discoverInvoiceDesigner(c.env as DesignerEnv, selfOrigin);
+  if (!designer) return c.json({ error: "No invoice-design app installed in this workspace" }, 404);
+
+  const [lines, party, company] = await Promise.all([
+    getLines(inv.id),
+    getParty(inv.party_id),
+    getCompany(),
+  ]);
+  if (!party) return c.json({ error: "Party not found" }, 404);
+
+  const existing = await getInvoiceDesignLink(inv.id);
+  let designId = existing?.designerAppId === designer.id ? existing.designId : null;
+  if (!designId) {
+    designId = await createDesignInDesigner(
+      c.env as DesignerEnv,
+      designer.id,
+      mapOpenBooksToDesignerPayload(company, party, inv, lines, selfSlug),
+    );
+    if (designId) await saveInvoiceDesignLink(inv.id, designer.id, designer.slug, designId);
+  }
+  return c.json({
+    id: designer.id,
+    slug: designer.slug,
+    designId,
+    selfSlug,
+  });
+});
+
+api.post("/api/invoices/:id/design", async (c) => {
+  const id = Number(c.req.param("id"));
+  const body = (await c.req.json()) as {
+    designerAppId?: string;
+    designerSlug?: string;
+    designId?: string;
+  };
+  if (!body.designerAppId || !body.designerSlug || !body.designId) {
+    return c.json({ error: "designerAppId, designerSlug, and designId are required" }, 400);
+  }
+  await saveInvoiceDesignLink(id, body.designerAppId, body.designerSlug, body.designId);
+  return c.json({ ok: true });
 });
 
 export default api;
